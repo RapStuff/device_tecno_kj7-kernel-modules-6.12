@@ -1,0 +1,11 @@
+*.o
+*.ko
+*.lto.o
+*.mod
+*.mod.c
+*.mod.o
+.*.cmd
+modules.order
+Module.symvers
+.tmp_versions/
+kj7_vendor_extra.symvers

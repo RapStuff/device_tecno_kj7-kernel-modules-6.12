@@ -1,0 +1,3 @@
+obj-m += nt37703a_fhdp_dsi_vdo_dsc_tm_tm_120hz_kj7.o
+obj-m += rm69220_fhdp_dsi_vdo_dsc_csot_csot_120hz_kj7.o
+ccflags-y += -I$(src)/../../include
