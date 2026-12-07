@@ -28,7 +28,7 @@ $(KJ7_EXT_MOD_STAMP): $(KJ7_EXT_MOD_SRCS)
 		"$(TARGET_KERNEL_SOURCE)" \
 		"$(TARGET_KERNEL_CONFIG)" \
 		"$(KJ7_EXT_MOD_ROOT)" \
-		"device/tecno/TECNO-KJ7-kernel/modules/vendor_ramdisk" \
+		"$(KJ7_KERNEL_PATH)/modules/vendor_ramdisk" \
 		"$(KJ7_EXT_MOD_WORK)" \
 		"$(KJ7_EXT_MOD_OUT)" \
 		"out_gki510"
