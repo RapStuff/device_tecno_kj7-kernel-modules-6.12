@@ -1,89 +1,112 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-only
 set -euo pipefail
 
-TOP="${PWD}"
-KERNEL_SRC="${1:?}"
-KERNEL_CFG="${2:?}"
-EXT_ROOT="${3:?}"
-VENDOR_MOD_DIR="${4:?}"
-WORK_DIR="${5:?}"
-OUT_DIR="${6:?}"
-PREBUILT_GKI_OUT="${7:-}"
+usage() {
+    cat <<'USAGE'
+Usage: build_kj7_modules.sh --kernel-src DIR --kernel-out DIR --output DIR [options]
 
-case "${WORK_DIR}" in /*) ;; *) WORK_DIR="${TOP}/${WORK_DIR}" ;; esac
-case "${OUT_DIR}" in /*) ;; *) OUT_DIR="${TOP}/${OUT_DIR}" ;; esac
+  --clang-bin DIR       Matching LLVM toolchain bin directory (otherwise PATH)
+  --extra-symbols FILE  BSP Module.symvers; may be repeated
+  --modules LIST       Space-separated: panel-nt37703a panel-rm69220 nfc touch
+                       Defaults to all four modules
+  --jobs N             Parallel build jobs (defaults to nproc)
+  --help               Show this help
 
-CLANG_BIN=""
-for d in \
-    "${TOP}/prebuilts/clang/host/linux-x86/clang-r547379/bin" \
-    "${TOP}"/prebuilts/clang/host/linux-x86/clang-r*/bin; do
-    if [ -x "${d}/clang" ]; then
-        CLANG_BIN="${d}"
-        break
-    fi
+Requires an already-built arm64 kernel and its original Module.symvers.
+This script builds external modules only. It does not build or flash a kernel.
+USAGE
+}
+fail() { echo "ERROR: $*" >&2; exit 1; }
+
+kernel_src=
+kernel_out=
+output=
+clang_bin=
+jobs=$(nproc)
+modules='panel-nt37703a panel-rm69220 nfc touch'
+extra_symbols=()
+while (($#)); do
+    case "$1" in
+        --help|-h) usage; exit 0 ;;
+        --kernel-src|--kernel-out|--output|--clang-bin|--extra-symbols|--modules|--jobs)
+            (($# >= 2)) && [[ -n $2 ]] || fail "Missing value for $1"
+            case "$1" in
+                --kernel-src) kernel_src=$2 ;;
+                --kernel-out) kernel_out=$2 ;;
+                --output) output=$2 ;;
+                --clang-bin) clang_bin=$2 ;;
+                --extra-symbols) extra_symbols+=("$2") ;;
+                --modules) modules=$2 ;;
+                --jobs) jobs=$2 ;;
+            esac
+            shift 2 ;;
+        *) fail "Unknown argument: $1" ;;
+    esac
 done
-[ -n "${CLANG_BIN}" ] || { echo "ERROR: prebuilt clang not found" >&2; exit 1; }
-
-BUILD_TOOLS_BIN="${TOP}/prebuilts/build-tools/linux-x86/bin"
-TOOLS_PATH="${CLANG_BIN}:${BUILD_TOOLS_BIN}"
-if [ -d "${TOP}/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-gnu/bin" ]; then
-    TOOLS_PATH="${TOOLS_PATH}:${TOP}/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-gnu/bin"
-fi
-export PATH="${TOOLS_PATH}:/usr/local/bin:/usr/bin:/bin"
-
-HOST_CC="${CLANG_BIN}/clang"
-HOST_CXX="${CLANG_BIN}/clang++"
-KMAKE="make"
-if [ -x "${BUILD_TOOLS_BIN}/make" ]; then
-    KMAKE="${BUILD_TOOLS_BIN}/make"
-fi
-JOBS="$(nproc 2>/dev/null || echo 16)"
-
-KOBJ="${WORK_DIR}/kobj"
-MWORK="${WORK_DIR}/mwork"
-mkdir -p "${KOBJ}" "${MWORK}" "${OUT_DIR}"
-
-if [ -n "${PREBUILT_GKI_OUT}" ] && [ -f "${TOP}/${PREBUILT_GKI_OUT}/Module.symvers" ] && [ -d "${TOP}/${PREBUILT_GKI_OUT}/include/generated" ]; then
-    KOBJ="${TOP}/${PREBUILT_GKI_OUT}"
-elif [ ! -f "${KOBJ}/Module.symvers" ]; then
-    ${KMAKE} -j"${JOBS}" -C "${TOP}/${KERNEL_SRC}" O="${KOBJ}" \
-        ARCH=arm64 SUBARCH=arm64 LLVM=1 LLVM_IAS=1 \
-        CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm STRIP=llvm-strip \
-        OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump READELF=llvm-readelf \
-        HOSTCC="${HOST_CC}" HOSTCXX="${HOST_CXX}" PAHOLE=true PERL=/usr/bin/perl \
-        CROSS_COMPILE=aarch64-linux-gnu- "${KERNEL_CFG}"
-    ${KMAKE} -j"${JOBS}" -C "${TOP}/${KERNEL_SRC}" O="${KOBJ}" \
-        ARCH=arm64 SUBARCH=arm64 LLVM=1 LLVM_IAS=1 \
-        CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm STRIP=llvm-strip \
-        OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump READELF=llvm-readelf \
-        HOSTCC="${HOST_CC}" HOSTCXX="${HOST_CXX}" PAHOLE=true PERL=/usr/bin/perl \
-        CROSS_COMPILE=aarch64-linux-gnu-
-fi
-
-rm -rf "${MWORK}"
-mkdir -p "${MWORK}"
-cp -a "${TOP}/${EXT_ROOT}/." "${MWORK}/"
-
-SYMVERS="${MWORK}/kj7_vendor_extra.symvers"
-python3 "${MWORK}/scripts/gen_vendor_symvers.py" \
-    --nm "${CLANG_BIN}/llvm-nm" \
-    --prefix-dir "${TOP}/${VENDOR_MOD_DIR}" \
-    --out "${SYMVERS}"
-
-${KMAKE} -j"${JOBS}" -C "${TOP}/${KERNEL_SRC}" O="${KOBJ}" \
-    ARCH=arm64 SUBARCH=arm64 LLVM=1 LLVM_IAS=1 \
-    CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm STRIP=llvm-strip \
-    OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump READELF=llvm-readelf \
-    HOSTCC="${HOST_CC}" HOSTCXX="${HOST_CXX}" PAHOLE=true PERL=/usr/bin/perl \
-    CROSS_COMPILE=aarch64-linux-gnu- \
-    M="${MWORK}" \
-    KBUILD_EXTRA_SYMBOLS="${SYMVERS}" \
-    modules
-
-for rel in \
-    display/mtk_drm_panels/nt37703a_fhdp_dsi_vdo_dsc_tm_tm_120hz_kj7.ko \
-    display/mtk_drm_panels/rm69220_fhdp_dsi_vdo_dsc_csot_csot_120hz_kj7.ko \
-    nfc/st21nfc/st21nfc.ko \
-    touchscreen/gt9916_common/gt9916_common.ko; do
-    "${CLANG_BIN}/llvm-strip" --strip-debug "${MWORK}/${rel}" -o "${OUT_DIR}/$(basename "${rel}")"
+[[ -n $kernel_src && -n $kernel_out && -n $output ]] || { usage >&2; exit 1; }
+[[ $jobs =~ ^[1-9][0-9]*$ ]] || fail 'Jobs must be a positive integer'
+source_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+kernel_src=$(realpath -e -- "$kernel_src")
+kernel_out=$(realpath -e -- "$kernel_out")
+output=$(realpath -m -- "$output")
+[[ $output != / ]] || fail 'Output cannot be the filesystem root'
+for path in "$source_root" "$kernel_src" "$kernel_out" "$output"; do
+    [[ $path != *[[:space:]]* ]] || fail "Kbuild paths cannot contain whitespace: $path"
 done
+for path in "$source_root" "$kernel_src" "$kernel_out"; do
+    [[ $output != "$path" && $output != "$path/"* ]] || fail "Output must be outside $path"
+    [[ $path != "$output/"* ]] || fail "Output cannot contain $path"
+done
+[[ -f $kernel_src/Makefile ]] || fail 'Kernel source Makefile is missing'
+for file in .config Module.symvers include/config/auto.conf include/config/kernel.release include/generated/autoconf.h; do
+    [[ -s $kernel_out/$file ]] || fail "Prepared kernel output is missing $file"
+done
+grep -qx 'CONFIG_ARM64=y' "$kernel_out/.config" || fail 'Kernel output is not configured for arm64'
+grep -qx 'CONFIG_MODULES=y' "$kernel_out/.config" || fail 'Kernel modules are disabled'
+if [[ -n $clang_bin ]]; then
+    clang_bin=$(realpath -e -- "$clang_bin")
+    export PATH="$clang_bin:$PATH"
+fi
+for tool in clang ld.lld llvm-ar llvm-nm llvm-objcopy; do
+    command -v "$tool" >/dev/null || fail "Missing tool: $tool"
+done
+for i in "${!extra_symbols[@]}"; do
+    path=$(realpath -e -- "${extra_symbols[i]}")
+    [[ -s $path && $path != *[[:space:]]* ]] || fail "Invalid Module.symvers: $path"
+    extra_symbols[i]=$path
+done
+read -r -a selected <<< "$modules"
+((${#selected[@]})) || fail 'No modules selected'
+outputs=()
+for name in "${selected[@]}"; do
+    case "$name" in
+        panel-nt37703a) outputs+=(display/mtk_drm_panels/nt37703a_fhdp_dsi_vdo_dsc_tm_tm_120hz_kj7.ko) ;;
+        panel-rm69220) outputs+=(display/mtk_drm_panels/rm69220_fhdp_dsi_vdo_dsc_csot_csot_120hz_kj7.ko) ;;
+        nfc) outputs+=(nfc/st21nfc/st21nfc.ko) ;;
+        touch) outputs+=(touchscreen/gt9916_common/gt9916_common.ko) ;;
+        *) fail "Unknown module: $name" ;;
+    esac
+done
+[[ -z ${KBUILD_MODPOST_WARN:-} ]] || fail 'KBUILD_MODPOST_WARN must not bypass unresolved symbols'
+[[ -z ${KBUILD_MODPOST_NOFINAL:-} ]] || fail 'KBUILD_MODPOST_NOFINAL must not skip module linking'
+
+mkdir -p -- "$output"
+work=$(mktemp -d -- "$output/.build.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+# Keep generated objects and Kbuild metadata out of the source checkout.
+tar -C "$source_root" --exclude=.git --exclude='*.o' --exclude='*.ko' \
+    --exclude='*.mod' --exclude='*.mod.c' --exclude='.*.cmd' \
+    --exclude=Module.symvers --exclude=modules.order --exclude=.tmp_versions \
+    -cf - . | tar -C "$work" -xf -
+make -j"$jobs" -C "$kernel_src" O="$kernel_out" M="$work" \
+    ARCH=arm64 LLVM=1 LLVM_IAS=1 \
+    KJ7_MODULES="${selected[*]}" KBUILD_EXTRA_SYMBOLS="${extra_symbols[*]}" modules
+for rel in "${outputs[@]}"; do
+    [[ -s $work/$rel ]] || fail "Build did not produce $rel"
+done
+for rel in "${outputs[@]}"; do
+    cp -- "$work/$rel" "$output/$(basename -- "$rel")"
+done
+cp -- "$work/Module.symvers" "$output/Module.symvers"
+printf 'Built modules for %s in %s\n' "$(cat "$kernel_out/include/config/kernel.release")" "$output"

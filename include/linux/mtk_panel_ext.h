@@ -2,9 +2,7 @@
 /*
  * Copyright (c) 2021 MediaTek Inc.
  *
- * Out-of-tree mtk_panel_ext ABI header aligned byte-for-byte with
- * TECNO KJ7 5.10 (60904-byte params / 248-byte funcs) and
- * MT6789 6.12 (67928-byte params / 600-byte funcs).
+ * Reconstructed KJ7 5.10 panel ABI; not the donor 6.12 layout.
  */
 
 #ifndef __MTK_PANEL_EXT_H__
