@@ -18,7 +18,7 @@
 
 #define MODE_120_FPS      120
 #define MODE_60_FPS       60
-#define AOD_DBV           0x007d
+#define AOD_DBV           0x0004
 
 static u8 bl_tb0[3] = { 0x51, 0x0c, 0x7d };
 static u8 aod_bl[3] = { 0x51, AOD_DBV >> 8, AOD_DBV & 0xff };
@@ -139,11 +139,34 @@ static unsigned int nt37703a_map_brightness(unsigned int level)
 	return (level * 898 - 229888) / 255 + 3197;
 }
 
+static void nt37703a_enable_dimming(void *dsi, dcs_write_gce cb, void *handle)
+{
+	if (!g_dim_enable) {
+		bl_dim[1] = 0x28;
+		cb(dsi, handle, bl_dim, sizeof(bl_dim));
+		if (handle)
+			cmdq_pkt_sleep(handle, CMDQ_MS_TO_TICK(17), CMDQ_GPR_R03);
+		else
+			msleep(17);
+		g_dim_enable = true;
+	}
+	g_need_dim_enable = true;
+}
+
 static void nt37703a_set_aod_brightness(void *dsi, dcs_write_gce cb,
 				       void *handle, unsigned int level)
 {
 	/* Zero blanks the panel; lit AOD must not inherit the screen slider. */
 	unsigned int dbv = level ? AOD_DBV : 0;
+
+	if (dbv) {
+		nt37703a_enable_dimming(dsi, cb, handle);
+	} else {
+		bl_dim[1] = 0x20;
+		cb(dsi, handle, bl_dim, sizeof(bl_dim));
+		g_dim_enable = false;
+		g_need_dim_enable = false;
+	}
 
 	aod_bl[1] = (dbv >> 8) & 0x0f;
 	aod_bl[2] = dbv & 0xff;
@@ -440,6 +463,7 @@ static int panel_doze_disable(struct drm_panel *panel, void *dsi,
 		return 0;
 
 	pr_info("[LCM] %s begin\n", __func__);
+	nt37703a_enable_dimming(dsi, cb, handle);
 	aod_mode_exit_setting[0].para_list[0] = bl_tb0[1];
 	aod_mode_exit_setting[0].para_list[1] = bl_tb0[2];
 	kj7_push_table_cb(dsi, cb, handle, aod_mode_exit_setting,
@@ -549,6 +573,8 @@ static int tran_ddic_cmd_set_cmdq(struct drm_panel *panel, void *dsi,
 		bl_dim[1] = 0x28;
 		cb(dsi, handle, bl_dim, sizeof(bl_dim));
 		cmdq_pkt_sleep(handle, CMDQ_MS_TO_TICK(17), CMDQ_GPR_R03);
+		g_dim_enable = true;
+		g_need_dim_enable = true;
 		pr_info("%s index=%ld enable ddic dim, fps=%d, aod=%d\n",
 			__func__, index, g_lcm_fresh_mode, g_aod_enable);
 	} else if (index == 0x400) {
