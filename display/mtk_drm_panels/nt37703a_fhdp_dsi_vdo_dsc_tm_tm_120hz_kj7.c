@@ -18,10 +18,10 @@
 
 #define MODE_120_FPS      120
 #define MODE_60_FPS       60
-#define AOD_MAX_DBV       0x0165
+#define AOD_DBV           0x007d
 
 static u8 bl_tb0[3] = { 0x51, 0x0c, 0x7d };
-static u8 aod_bl[3] = { 0x51, 0x01, 0x65 };
+static u8 aod_bl[3] = { 0x51, AOD_DBV >> 8, AOD_DBV & 0xff };
 static u8 bl_dim[2] = { 0x53, 0x28 };
 static unsigned int mapped_level;
 static unsigned int g_lcm_fresh_mode;
@@ -140,10 +140,11 @@ static unsigned int nt37703a_map_brightness(unsigned int level)
 }
 
 static void nt37703a_set_aod_brightness(void *dsi, dcs_write_gce cb,
-				       void *handle, unsigned int dbv)
+				       void *handle, unsigned int level)
 {
-	/* Keep stock AOD brightness as the ceiling, including after a bright wake. */
-	dbv = min(dbv, (unsigned int)AOD_MAX_DBV);
+	/* Zero blanks the panel; lit AOD must not inherit the screen slider. */
+	unsigned int dbv = level ? AOD_DBV : 0;
+
 	aod_bl[1] = (dbv >> 8) & 0x0f;
 	aod_bl[2] = dbv & 0xff;
 	cb(dsi, handle, aod_bl, sizeof(aod_bl));
@@ -152,16 +153,17 @@ static void nt37703a_set_aod_brightness(void *dsi, dcs_write_gce cb,
 static int lcm_setbacklight_cmdq(void *dsi, dcs_write_gce cb, void *handle,
 				 unsigned int level)
 {
-	unsigned int dbv = nt37703a_map_brightness(level);
+	unsigned int dbv;
 
 	if (!cb)
 		return -EINVAL;
 
 	if (g_aod_enable) {
-		nt37703a_set_aod_brightness(dsi, cb, handle, dbv);
+		nt37703a_set_aod_brightness(dsi, cb, handle, level);
 		return 0;
 	}
 
+	dbv = nt37703a_map_brightness(level);
 	mapped_level = dbv;
 
 	bl_tb0[1] = (mapped_level >> 8) & 0x0f;
@@ -417,15 +419,13 @@ static int mtk_panel_ext_param_set(struct drm_panel *panel,
 static int panel_doze_enable(struct drm_panel *panel, void *dsi,
 			     dcs_write_gce cb, void *handle)
 {
-	unsigned int dbv = ((bl_tb0[1] & 0x0f) << 8) | bl_tb0[2];
-
 	if (!cb)
 		return -EINVAL;
 	if (g_aod_enable)
 		return 0;
 
 	pr_info("[LCM] %s begin\n", __func__);
-	nt37703a_set_aod_brightness(dsi, cb, handle, dbv);
+	nt37703a_set_aod_brightness(dsi, cb, handle, AOD_DBV);
 	g_aod_enable = true;
 	pr_info("[LCM] %s end\n", __func__);
 	return 0;
