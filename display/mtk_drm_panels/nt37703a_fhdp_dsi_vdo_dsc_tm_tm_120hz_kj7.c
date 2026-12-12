@@ -18,7 +18,7 @@
 
 #define MODE_120_FPS      120
 #define MODE_60_FPS       60
-#define AOD_DBV           0x0004
+#define AOD_DBV           0x000c
 
 static u8 bl_tb0[3] = { 0x51, 0x0c, 0x7d };
 static u8 aod_bl[3] = { 0x51, AOD_DBV >> 8, AOD_DBV & 0xff };
