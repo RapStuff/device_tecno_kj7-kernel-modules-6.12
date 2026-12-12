@@ -18,8 +18,10 @@
 
 #define MODE_120_FPS      120
 #define MODE_60_FPS       60
+#define AOD_MAX_DBV       0x0165
 
 static u8 bl_tb0[3] = { 0x51, 0x0c, 0x7d };
+static u8 aod_bl[3] = { 0x51, 0x01, 0x65 };
 static u8 bl_dim[2] = { 0x53, 0x28 };
 static unsigned int mapped_level;
 static unsigned int g_lcm_fresh_mode;
@@ -108,10 +110,6 @@ static const struct LCM_setting_table lcm_suspend_setting[] = {
 	{REGFLAG_DELAY, 100, {}},
 };
 
-static const struct LCM_setting_table aod_mode_enter_setting[] = {
-	{0x51, 2, {0x01, 0x65}},
-};
-
 static struct LCM_setting_table aod_mode_exit_setting[] = {
 	{0x51, 2, {0x01, 0x65}},
 	{REGFLAG_DELAY, 17, {}},
@@ -130,27 +128,44 @@ static struct LCM_setting_table hbm_mode_exit_setting[] = {
 	{0x2f, 1, {0x01}},
 };
 
-static int lcm_setbacklight_cmdq(void *dsi, dcs_write_gce cb, void *handle,
-				 unsigned int level)
+static unsigned int nt37703a_map_brightness(unsigned int level)
 {
 	if (level > 511)
 		level = 511;
 
 	if (level < 256)
-		mapped_level = (level * 3197) / 255;
-	else
-		mapped_level = (level * 898 - 229888) / 255 + 3197;
+		return (level * 3197) / 255;
+
+	return (level * 898 - 229888) / 255 + 3197;
+}
+
+static void nt37703a_set_aod_brightness(void *dsi, dcs_write_gce cb,
+				       void *handle, unsigned int dbv)
+{
+	/* Keep stock AOD brightness as the ceiling, including after a bright wake. */
+	dbv = min(dbv, (unsigned int)AOD_MAX_DBV);
+	aod_bl[1] = (dbv >> 8) & 0x0f;
+	aod_bl[2] = dbv & 0xff;
+	cb(dsi, handle, aod_bl, sizeof(aod_bl));
+}
+
+static int lcm_setbacklight_cmdq(void *dsi, dcs_write_gce cb, void *handle,
+				 unsigned int level)
+{
+	unsigned int dbv = nt37703a_map_brightness(level);
+
+	if (!cb)
+		return -EINVAL;
+
+	if (g_aod_enable) {
+		nt37703a_set_aod_brightness(dsi, cb, handle, dbv);
+		return 0;
+	}
+
+	mapped_level = dbv;
 
 	bl_tb0[1] = (mapped_level >> 8) & 0x0f;
 	bl_tb0[2] = mapped_level & 0xff;
-
-	if (!cb)
-		return -1;
-
-	if (mapped_level > 0 && g_aod_enable) {
-		pr_info("[LCM] for aod jump %s\n", __func__);
-		return 0;
-	}
 
 	if (g_need_dim_enable && !g_dim_enable) {
 		bl_dim[1] = 0x28;
@@ -402,9 +417,15 @@ static int mtk_panel_ext_param_set(struct drm_panel *panel,
 static int panel_doze_enable(struct drm_panel *panel, void *dsi,
 			     dcs_write_gce cb, void *handle)
 {
+	unsigned int dbv = ((bl_tb0[1] & 0x0f) << 8) | bl_tb0[2];
+
+	if (!cb)
+		return -EINVAL;
+	if (g_aod_enable)
+		return 0;
+
 	pr_info("[LCM] %s begin\n", __func__);
-	kj7_push_table_cb(dsi, cb, handle, aod_mode_enter_setting,
-			  ARRAY_SIZE(aod_mode_enter_setting));
+	nt37703a_set_aod_brightness(dsi, cb, handle, dbv);
 	g_aod_enable = true;
 	pr_info("[LCM] %s end\n", __func__);
 	return 0;
@@ -413,6 +434,11 @@ static int panel_doze_enable(struct drm_panel *panel, void *dsi,
 static int panel_doze_disable(struct drm_panel *panel, void *dsi,
 			      dcs_write_gce cb, void *handle)
 {
+	if (!cb)
+		return -EINVAL;
+	if (!g_aod_enable)
+		return 0;
+
 	pr_info("[LCM] %s begin\n", __func__);
 	aod_mode_exit_setting[0].para_list[0] = bl_tb0[1];
 	aod_mode_exit_setting[0].para_list[1] = bl_tb0[2];
