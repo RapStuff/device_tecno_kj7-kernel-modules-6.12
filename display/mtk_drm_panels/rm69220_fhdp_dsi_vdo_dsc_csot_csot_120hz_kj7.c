@@ -24,7 +24,7 @@ static u8 bl_dim[2] = { 0x53, 0x28 };
 static const u8 switch_page[2] = { 0xfe, 0x00 };
 static unsigned int input_brightness;
 static unsigned int mapped_level;
-static unsigned int g_lcm_fresh_mode;
+static unsigned int g_lcm_fresh_mode = MODE_120_FPS;
 static bool g_dim_enable;
 static bool g_need_dim_enable;
 static bool g_aod_enable;
@@ -546,12 +546,15 @@ static int mtk_panel_ext_param_set(struct drm_panel *panel,
 	pr_info("[LCM] %s FPS form %d to %d begin\n",
 		__func__, g_lcm_fresh_mode, drm_mode_vrefresh(m));
 
-	if (drm_mode_vrefresh(m) == MODE_60_FPS)
+	if (drm_mode_vrefresh(m) == MODE_60_FPS) {
 		ext->params = &ext_params_60hz;
-	else if (drm_mode_vrefresh(m) == MODE_120_FPS)
+		g_lcm_fresh_mode = MODE_60_FPS;
+	} else if (drm_mode_vrefresh(m) == MODE_120_FPS) {
 		ext->params = &ext_params_120hz;
-	else
+		g_lcm_fresh_mode = MODE_120_FPS;
+	} else {
 		ret = 1;
+	}
 
 	g_lcm_fresh_mode = drm_mode_vrefresh(m);
 	return ret;

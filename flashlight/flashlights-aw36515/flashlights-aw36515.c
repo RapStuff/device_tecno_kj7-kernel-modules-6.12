@@ -33,6 +33,12 @@ static const u8 aw36515_flash_level_sub[] = { 0x19, 0x4c };
 static const u8 aw36515_torch_level[30] = {
 	0x0f, 0x30, 0x52, 0x73, 0x94, 0xb5, 0xd6,
 };
+static const int aw36515_current_sub[] = { 200, 600 };
+static const int aw36515_current[] = {
+	32, 97, 162, 227, 292, 357, 422, 487, 552, 617,
+	682, 747, 812, 877, 942, 1007, 1072, 1137, 1202, 1267,
+	1332, 1397, 1462, 1527, 1592, 1657, 1722, 1787, 1852, 1917,
+};
 static const u8 aw36515_flash_level[] = {
 	0x03, 0x0b, 0x14, 0x1c, 0x24, 0x2d, 0x35, 0x3d, 0x45, 0x4e,
 	0x56, 0x5e, 0x67, 0x6f, 0x77, 0x80, 0x88, 0x90, 0x99, 0xa1,
@@ -326,6 +332,22 @@ static int aw36515_ioctl(unsigned int cmd, unsigned long arg)
 		return aw36515_set_level(channel, fl_arg->arg);
 	case FLASH_IOC_GET_DUTY_NUMBER:
 		fl_arg->arg = aw36515_level_count(channel);
+		return 0;
+	case FLASH_IOC_GET_DUTY_CURRENT:
+		if (channel == 0) {
+			int d = clamp(fl_arg->arg, 0, (int)ARRAY_SIZE(aw36515_current_sub) - 1);
+			fl_arg->arg = aw36515_current_sub[d];
+		} else {
+			int d = clamp(fl_arg->arg, 0, (int)ARRAY_SIZE(aw36515_current) - 1);
+			fl_arg->arg = aw36515_current[d];
+		}
+		return 0;
+	case FLASH_IOC_IS_CHARGER_READY:
+		fl_arg->arg = FLASHLIGHT_CHARGER_READY;
+		return 0;
+	case FLASH_IOC_GET_HW_FAULT:
+	case FLASH_IOC_GET_HW_FAULT2:
+		fl_arg->arg = 0;
 		return 0;
 	case FLASH_IOC_GET_MAX_TORCH_DUTY:
 		fl_arg->arg = aw36515_max_torch_level(channel);
