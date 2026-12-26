@@ -1,6 +1,18 @@
-# TECNO KJ7 board kernel modules
+# TECNO KJ7 6.12 Kernel Modules
 
-Source for six external modules used by TECNO Spark 20 Pro+ (KJ7 / MT6789):
+Unified out-of-tree kernel module repository for the **TECNO Spark 20 Pro+
+(`KJ7` / `MT6789`)** on Linux **6.12** (`android16-6.12` /
+`6.12.121-RoryKernel`), branch **`lineage-24.0-6.12`**.
+
+Check out this repository at `kernel/tecno/kj7-modules`. It is separated from
+`RapStuff/android_kernel_tecno_mt6789` (`lineage-24.0-6.12`) so the kernel
+repository stays a pure GKI 6.12 tree.
+
+## Repository Contents
+
+### 1. KJ7 Board Modules
+
+Built via Kbuild (`Makefile` / `Kbuild` / `scripts/build_kj7_modules.sh`):
 
 | Selection | Output | Source status |
 | --- | --- | --- |
@@ -11,24 +23,30 @@ Source for six external modules used by TECNO Spark 20 Pro+ (KJ7 / MT6789):
 | `touch-ft3683g` | `focaltech_ft3683g.ko` | FocalTech FT3683G SPI-V2 source with KJ7 integration |
 | `flashlight` | `flashlights-aw36515.ko` | Awinic AW36515 dual-channel flash driver for 6.12 |
 
-Check out this repository at `kernel/tecno/kj7-modules`. The repository name
-does not require placing it under `device/`. Existing local history is retained.
-
-These sources on the `lineage-24.0-6.12` branch target the `android16-6.12`
-(`6.12.121-RoryKernel`) MT6789 BSP interfaces. The panel drivers are
-reconstructions adapted to the 6.12 MediaTek DRM ABI (`mtk_panel_ext.h` with
+The panel drivers target the 6.12 MediaTek DRM ABI (`mtk_panel_ext.h` with
 `CONFIG_USDM_PANEL_BIG_LOCK` no-op lock hooks, `CUSTOMER_USE_SIMPLE_API=1`
 `set_lcm_backlight_cmdq`, and `mtk_panel_ext_param_get`), alongside Linux 6.12
-ports of `gt9916_common` and `st21nfc`.
+ports of `gt9916_common`, `focaltech_ft3683g`, `st21nfc`, and
+`flashlights-aw36515`.
 
-This repository does not replace the storage, GPU, camera, charging or other
-vendor modules. GT9916 support does not cover every KJ7 touchscreen variant.
+### 2. MediaTek 6.12 Out-of-Tree Modules & Kleaf Rules
 
-## Build
+Separated from `RapStuff/android_kernel_tecno_mt6789` (`lineage-24.0-6.12`) and
+built via Kleaf (`mgk_64_k612`, `MODE=ack`):
 
-Use the exact arm64 kernel source, configuration, LLVM toolchain and built
+- `kernel_device_modules-6.12/` — MediaTek MT6789 6.12 device modules (including
+  `mtk-socinfo` `/proc/cpuinfo` `Hardware` vendor hook, display/DRM, audio,
+  charging/battery, TEE, modem, and camera host/EEPROM drivers).
+- `vendor/mediatek/kernel_modules/` — MediaTek connectivity (WMT/WLAN/BT/GPS/FM),
+  Mali GPU, `mtkcam`, and `met_drv_v3` modules.
+- `build/bazel_mgk_rules/` — MediaTek Kleaf Bazel rules shimmed for ACK 6.12
+  (`ack` mode).
+
+## Building KJ7 Board Modules
+
+Use the exact arm64 kernel source, configuration, LLVM toolchain, and built
 output corresponding to the target kernel. The output must contain `.config`,
-generated headers and the original `Module.symvers`. `modules_prepare` alone
+generated headers, and the original `Module.symvers`. `modules_prepare` alone
 does not supply the symbol versions needed for a modversions-enabled kernel.
 
 ```bash
@@ -43,25 +61,22 @@ kernel/tecno/kj7-modules/scripts/build_kj7_modules.sh \
 `--extra-symbols` can be repeated for separately built BSP providers. Omit it
 only when the kernel's `Module.symvers` already contains every required export.
 The build reports unresolved symbols rather than deriving CRCs from prebuilt
-modules. Matching CRCs alone would not establish structure or callback ABI
-compatibility.
+modules.
 
-All four modules are built by default. For a smaller selection, add for example
-`--modules 'nfc touch'` or `--modules panel-nt37703a`. Use a separate output
-directory for each kernel and selection: only selected modules are copied, and
-previous outputs are not removed. Build objects use a temporary directory;
-driver sources remain clean. The script builds external modules only and never
-loads modules, flashes images or builds the full kernel.
+All six board modules are built by default. For a smaller selection, pass for
+example `--modules 'nfc touch'` or `--modules panel-nt37703a`. Use a separate
+output directory for each kernel and selection: only selected modules are
+copied, and previous outputs are not removed. Build objects use a temporary
+directory so driver sources remain clean.
 
 For a BSP-native Kbuild invocation, the root `Makefile` also supports
-`KERNEL_SRC`, `O`, `ARCH`, `LLVM`, `KBUILD_EXTRA_SYMBOLS` and `KJ7_MODULES`.
+`KERNEL_SRC`, `O`, `ARCH`, `LLVM`, `KBUILD_EXTRA_SYMBOLS`, and `KJ7_MODULES`.
 
-## Android integration
+## Android Integration
 
-The existing `device/tecno/kj7-kernel/modules.mk` substitutes these four outputs
-when `KJ7_BUILD_EXT_MODULES_FROM_SOURCE := true`. This repository's `Android.mk`
-provides their build rules. Set the following in the surrounding build only
-after preparing and validating a matching kernel/BSP output:
+When `KJ7_BUILD_EXT_MODULES_FROM_SOURCE := true`, `kj7_ext_modules.mk` builds
+all six board module outputs using `scripts/build_kj7_modules.sh` and places
+them under `$(PRODUCT_OUT)/obj/KJ7_EXT_MODULES`:
 
 ```make
 KJ7_BUILD_EXT_MODULES_FROM_SOURCE := true
@@ -71,26 +86,26 @@ KJ7_MODULES_CLANG_BIN := path/to/matching/clang/bin
 KJ7_MODULES_EXTRA_SYMVERS := path/to/vendor/bsp/Module.symvers
 ```
 
-`KJ7_MODULES_EXTRA_SYMVERS` accepts a space-separated list of files. Android
-integration builds all four outputs because the prebuilt packaging rules expect
-all four. Source builds remain opt-in; this publication does not change the
-device tree, load lists or active prebuilts. A successful compilation still
-requires ABI review and hardware tests before replacing shipping modules.
+`KJ7_MODULES_EXTRA_SYMVERS` accepts a space-separated list of files. Source
+builds remain opt-in; prebuilt modules are packaged from
+`device/tecno/kj7-kernel` (`lineage-24.0-6.12`).
+
+## Companion Repositories (Linux 6.12)
+
+Path | Repository | Branch
+----:|:-----------|:------
+`device/tecno/kj7` | `RapStuff/android_device_tecno_kj7` | `Shinkai-6.12`
+`device/tecno/kj7-kernel` | `RapStuff/android_device_tecno_kj7-kernel` | `lineage-24.0-6.12`
+`vendor/tecno/kj7` | `RapStuff/android_vendor_tecno_kj7` | `lineage-24.0-6.12`
+`kernel/tecno/mt6789` | `RapStuff/android_kernel_tecno_mt6789` | `lineage-24.0-6.12`
+`kernel/tecno/kj7-modules` | `RapStuff/device_tecno_kj7-kernel-modules-6.12` | `lineage-24.0-6.12`
 
 ## Licensing
 
 Driver licenses and copyright notices are retained in their source files.
 Goodix files declare GPL version 2 or later; ST21 files declare GPL-2.0-only;
-the reconstructed panel files and local interface headers declare GPL-2.0.
-The GPL version 2 text is provided in `COPYING`. Android makefiles use
-Apache-2.0, with the text in `LICENSES/Apache-2.0.txt`.
+the reconstructed panel files and local interface headers declare GPL-2.0. The
+full GPL version 2 text is provided in [`COPYING`](COPYING).
 
-## Out-of-tree MediaTek 6.12 modules & KleAF rules
-
-This repository also hosts the out-of-tree MediaTek 6.12 trees separated from
-`RapStuff/android_kernel_tecno_mt6789` (`lineage-24.0-6.12`) so the kernel
-repository stays pure GKI 6.12:
-
-- `kernel_device_modules-6.12/` — MediaTek 6.12 device modules
-- `vendor/mediatek/kernel_modules/` — MediaTek connectivity/GPU/camera modules
-- `build/bazel_mgk_rules/` — MediaTek KleAF Bazel rules
+Android makefiles and Bazel rules use the Apache License, Version 2.0, with the
+full text in [`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt).
