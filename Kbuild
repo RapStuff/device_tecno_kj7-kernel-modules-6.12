@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-KJ7_MODULES ?= panel-nt37703a panel-rm69220 nfc touch touch-ft3683g flashlight
+KJ7_MODULES ?= panel-nt37703a panel-rm69220 nfc touch touch-ft3683g flashlight elliptic
 export KJ7_MODULES
 
 ifneq ($(filter panel-nt37703a panel-rm69220,$(KJ7_MODULES)),)
@@ -16,4 +16,7 @@ obj-m += touchscreen/focaltech_ft3683g/
 endif
 ifneq ($(filter flashlight,$(KJ7_MODULES)),)
 obj-m += flashlight/flashlights-aw36515/
+endif
+ifneq ($(filter elliptic,$(KJ7_MODULES)),)
+obj-m += ultrasound/elliptic/
 endif

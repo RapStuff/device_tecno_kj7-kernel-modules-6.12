@@ -1,0 +1,8 @@
+obj-m += elliptic-ultrasound.o
+elliptic-ultrasound-y := \
+	elliptic.o \
+	elliptic_data_io.o \
+	elliptic_mixer_controls.o \
+	elliptic_sysfs.o
+
+ccflags-y += -I$(src)

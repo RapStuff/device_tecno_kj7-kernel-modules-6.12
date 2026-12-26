@@ -16,7 +16,8 @@ KJ7_EXT_MOD_NAMES := \
     st21nfc.ko \
     gt9916_common.ko \
     focaltech_ft3683g.ko \
-    flashlights-aw36515.ko
+    flashlights-aw36515.ko \
+    elliptic-ultrasound.ko
 KJ7_EXT_MOD_TARGETS := $(addprefix $(KJ7_EXT_MOD_OUT)/,$(KJ7_EXT_MOD_NAMES))
 KJ7_EXT_MOD_SRCS := $(shell find $(KJ7_MODULES_ROOT) -type f \
     \( -name '*.c' -o -name '*.h' -o -name '*.sh' -o -name '*.mk' \
