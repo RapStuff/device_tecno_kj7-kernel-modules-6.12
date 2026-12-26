@@ -2076,6 +2076,7 @@ err_exit:
 
 static void __exit hf_manager_exit(void)
 {
+	remove_proc_entry("hf_manager", NULL);
 	kthread_destroy_worker(hfcore.kworker);
 	device_destroy(hf_manager_class, MKDEV(hf_manager_major, 0));
 	class_destroy(hf_manager_class);
