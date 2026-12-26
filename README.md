@@ -84,3 +84,13 @@ Goodix files declare GPL version 2 or later; ST21 files declare GPL-2.0-only;
 the reconstructed panel files and local interface headers declare GPL-2.0.
 The GPL version 2 text is provided in `COPYING`. Android makefiles use
 Apache-2.0, with the text in `LICENSES/Apache-2.0.txt`.
+
+## Out-of-tree MediaTek 6.12 modules & KleAF rules
+
+This repository also hosts the out-of-tree MediaTek 6.12 trees separated from
+`RapStuff/android_kernel_tecno_mt6789` (`lineage-24.0-6.12`) so the kernel
+repository stays pure GKI 6.12:
+
+- `kernel_device_modules-6.12/` — MediaTek 6.12 device modules
+- `vendor/mediatek/kernel_modules/` — MediaTek connectivity/GPU/camera modules
+- `build/bazel_mgk_rules/` — MediaTek KleAF Bazel rules
