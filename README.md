@@ -12,34 +12,39 @@ repository stays a pure GKI 6.12 tree.
 
 ### 1. KJ7 Board Modules
 
-Built via Kbuild (`Makefile` / `Kbuild` / `scripts/build_kj7_modules.sh`):
+Built via Kbuild (`Kbuild.kj7` / `scripts/build_kj7_modules.sh`) from standard
+Linux kernel paths:
 
-| Selection | Output | Source status |
-| --- | --- | --- |
-| `panel-nt37703a` | `nt37703a_fhdp_dsi_vdo_dsc_tm_tm_120hz_kj7.ko` | Reconstructed KJ7 panel driver |
-| `panel-rm69220` | `rm69220_fhdp_dsi_vdo_dsc_csot_csot_120hz_kj7.ko` | Reconstructed KJ7 panel driver |
-| `nfc` | `st21nfc.ko` | ST21 NFC source with KJ7 integration |
-| `touch` | `gt9916_common.ko` | Goodix GT9916 source with KJ7 integration |
-| `touch-ft3683g` | `focaltech_ft3683g.ko` | FocalTech FT3683G SPI-V2 source with KJ7 integration |
-| `flashlight` | `flashlights-aw36515.ko` | Awinic AW36515 dual-channel flash driver for 6.12 |
+| Selection | Path | Output | Source status |
+| --- | --- | --- | --- |
+| `panel-nt37703a` | `drivers/gpu/drm/panel/kj7/` | `nt37703a_fhdp_dsi_vdo_dsc_tm_tm_120hz_kj7.ko` | Reconstructed KJ7 panel driver |
+| `panel-rm69220` | `drivers/gpu/drm/panel/kj7/` | `rm69220_fhdp_dsi_vdo_dsc_csot_csot_120hz_kj7.ko` | Reconstructed KJ7 panel driver |
+| `nfc` | `drivers/nfc/st21nfc/` | `st21nfc.ko` | ST21 NFC source with KJ7 integration |
+| `touch` | `drivers/input/touchscreen/gt9916_common/` | `gt9916_common.ko` | Goodix GT9916 source with KJ7 integration |
+| `touch-ft3683g` | `drivers/input/touchscreen/focaltech_ft3683g/` | `focaltech_ft3683g.ko` | FocalTech FT3683G SPI-V2 source with KJ7 integration |
+| `flashlight` | `drivers/misc/mediatek/flashlight/aw36515/` | `flashlights-aw36515.ko` | Awinic AW36515 dual-channel flash driver for 6.12 |
+| `elliptic` | `sound/soc/mediatek/ultrasound/elliptic/` | `elliptic-ultrasound.ko` | Elliptic Labs ultrasound proximity driver for 6.12 |
 
 The panel drivers target the 6.12 MediaTek DRM ABI (`mtk_panel_ext.h` with
 `CONFIG_USDM_PANEL_BIG_LOCK` no-op lock hooks, `CUSTOMER_USE_SIMPLE_API=1`
 `set_lcm_backlight_cmdq`, and `mtk_panel_ext_param_get`), alongside Linux 6.12
-ports of `gt9916_common`, `focaltech_ft3683g`, `st21nfc`, and
-`flashlights-aw36515`.
+ports of `gt9916_common`, `focaltech_ft3683g`, `st21nfc`,
+`flashlights-aw36515`, and `elliptic-ultrasound`.
 
 ### 2. MediaTek 6.12 Out-of-Tree Modules & Kleaf Rules
 
 Separated from `RapStuff/android_kernel_tecno_mt6789` (`lineage-24.0-6.12`) and
-built via Kleaf (`mgk_64_k612`, `MODE=ack`):
+laid out directly at the repository root (no nested `kernel_device_modules-6.12/`
+folder). Mount or symlink this repository root as `kernel_device_modules-6.12`
+when building with Kleaf (`mgk_64_k612`, `MODE=ack`):
 
-- `kernel_device_modules-6.12/` — MediaTek MT6789 6.12 device modules (including
-  `mtk-socinfo` `/proc/cpuinfo` `Hardware` vendor hook, display/DRM, audio,
-  charging/battery, TEE, modem, and camera host/EEPROM drivers).
-- `vendor/mediatek/kernel_modules/` — MediaTek connectivity (WMT/WLAN/BT/GPS/FM),
+- Root (`arch/`, `drivers/`, `sound/`, `include/`, `BUILD.bazel`, `Kbuild`,
+  `Makefile`) - MediaTek MT6789 6.12 device modules (including `mtk-socinfo`
+  `/proc/cpuinfo` `Hardware` vendor hook, display/DRM, audio, charging/battery,
+  TEE, modem, and camera host/EEPROM drivers).
+- `vendor/mediatek/kernel_modules/` - MediaTek connectivity (WMT/WLAN/BT/GPS/FM),
   Mali GPU, `mtkcam`, and `met_drv_v3` modules.
-- `build/bazel_mgk_rules/` — MediaTek Kleaf Bazel rules shimmed for ACK 6.12
+- `build/bazel_mgk_rules/` - MediaTek Kleaf Bazel rules shimmed for ACK 6.12
   (`ack` mode).
 
 ## Building KJ7 Board Modules
@@ -63,19 +68,20 @@ only when the kernel's `Module.symvers` already contains every required export.
 The build reports unresolved symbols rather than deriving CRCs from prebuilt
 modules.
 
-All six board modules are built by default. For a smaller selection, pass for
+All seven board modules are built by default. For a smaller selection, pass for
 example `--modules 'nfc touch'` or `--modules panel-nt37703a`. Use a separate
 output directory for each kernel and selection: only selected modules are
 copied, and previous outputs are not removed. Build objects use a temporary
 directory so driver sources remain clean.
 
-For a BSP-native Kbuild invocation, the root `Makefile` also supports
-`KERNEL_SRC`, `O`, `ARCH`, `LLVM`, `KBUILD_EXTRA_SYMBOLS`, and `KJ7_MODULES`.
+For a BSP-native Kbuild invocation, use `Kbuild.kj7` with `scripts/build_kj7_modules.sh`
+or pass `KERNEL_SRC`, `O`, `ARCH`, `LLVM`, `KBUILD_EXTRA_SYMBOLS`, and
+`KJ7_MODULES` to the kernel build.
 
 ## Android Integration
 
 When `KJ7_BUILD_EXT_MODULES_FROM_SOURCE := true`, `kj7_ext_modules.mk` builds
-all six board module outputs using `scripts/build_kj7_modules.sh` and places
+all seven board module outputs using `scripts/build_kj7_modules.sh` and places
 them under `$(PRODUCT_OUT)/obj/KJ7_EXT_MODULES`:
 
 ```make

@@ -1,10 +1,8 @@
-# SPDX-License-Identifier: GPL-2.0-only
-KERNEL_SRC ?= /lib/modules/$(shell uname -r)/build
-M ?= $(CURDIR)
+# SPDX-License-Identifier: GPL-2.0
 
-.PHONY: all modules modules_install clean
+include $(wildcard $(KERNEL_SRC)/$(DEVICE_MODULES_REL_DIR)/Makefile.include.ddk)
 
-all: modules
+modules modules_install headers_install clean:
+	$(MAKE) -C $(KERNEL_SRC) M=$(M) KBUILD_EXTRA_SYMBOLS="$(EXTRA_SYMBOLS)" $(@)
 
-modules modules_install clean:
-	$(MAKE) -C $(KERNEL_SRC) M=$(M) $(KBUILD_OPTIONS) $@
+modules_install: headers_install

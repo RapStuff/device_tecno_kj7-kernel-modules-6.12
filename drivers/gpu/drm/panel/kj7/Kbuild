@@ -1,0 +1,11 @@
+KJ7_MODULES ?= panel-nt37703a panel-rm69220
+ifneq ($(filter panel-nt37703a,$(KJ7_MODULES)),)
+obj-m += nt37703a_fhdp_dsi_vdo_dsc_tm_tm_120hz_kj7.o
+endif
+ifneq ($(filter panel-rm69220,$(KJ7_MODULES)),)
+obj-m += rm69220_fhdp_dsi_vdo_dsc_csot_csot_120hz_kj7.o
+endif
+ccflags-y += -I$(src)/../../../../../include -I$(src)/../../../../../include/uapi -I$(src)/../../mediatek/mediatek_v2
+
+ccflags-y += -DCONFIG_MTK_CMDQ_MBOX_EXT=1
+ccflags-y += -DCONFIG_DRM_PANEL_MCD_COMMON_MODULE=1 -DCONFIG_USDM_PANEL_BIG_LOCK=1

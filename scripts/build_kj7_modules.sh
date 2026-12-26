@@ -81,13 +81,13 @@ read -r -a selected <<< "$modules"
 outputs=()
 for name in "${selected[@]}"; do
     case "$name" in
-        panel-nt37703a) outputs+=(display/mtk_drm_panels/nt37703a_fhdp_dsi_vdo_dsc_tm_tm_120hz_kj7.ko) ;;
-        panel-rm69220) outputs+=(display/mtk_drm_panels/rm69220_fhdp_dsi_vdo_dsc_csot_csot_120hz_kj7.ko) ;;
-        nfc) outputs+=(nfc/st21nfc/st21nfc.ko) ;;
-        touch) outputs+=(touchscreen/gt9916_common/gt9916_common.ko) ;;
-        touch-ft3683g) outputs+=(touchscreen/focaltech_ft3683g/focaltech_ft3683g.ko) ;;
-        flashlight) outputs+=(flashlight/flashlights-aw36515/flashlights-aw36515.ko) ;;
-        elliptic) outputs+=(ultrasound/elliptic/elliptic-ultrasound.ko) ;;
+        panel-nt37703a) outputs+=(drivers/gpu/drm/panel/kj7/nt37703a_fhdp_dsi_vdo_dsc_tm_tm_120hz_kj7.ko) ;;
+        panel-rm69220) outputs+=(drivers/gpu/drm/panel/kj7/rm69220_fhdp_dsi_vdo_dsc_csot_csot_120hz_kj7.ko) ;;
+        nfc) outputs+=(drivers/nfc/st21nfc/st21nfc.ko) ;;
+        touch) outputs+=(drivers/input/touchscreen/gt9916_common/gt9916_common.ko) ;;
+        touch-ft3683g) outputs+=(drivers/input/touchscreen/focaltech_ft3683g/focaltech_ft3683g.ko) ;;
+        flashlight) outputs+=(drivers/misc/mediatek/flashlight/aw36515/flashlights-aw36515.ko) ;;
+        elliptic) outputs+=(sound/soc/mediatek/ultrasound/elliptic/elliptic-ultrasound.ko) ;;
         *) fail "Unknown module: $name" ;;
     esac
 done
@@ -101,7 +101,21 @@ trap 'rm -rf -- "$work"' EXIT
 tar -C "$source_root" --exclude=.git --exclude='*.o' --exclude='*.ko' \
     --exclude='*.mod' --exclude='*.mod.c' --exclude='.*.cmd' \
     --exclude=Module.symvers --exclude=modules.order --exclude=.tmp_versions \
-    -cf - . | tar -C "$work" -xf -
+    -cf - \
+    include \
+    drivers/gpu/drm/panel/kj7 \
+    drivers/gpu/drm/mediatek/mediatek_v2/mtk_panel_ext.h \
+    drivers/gpu/drm/mediatek/mediatek_v2/mtk_disp_notify.h \
+    drivers/nfc/st21nfc \
+    drivers/input/touchscreen/gt9916_common \
+    drivers/input/touchscreen/focaltech_ft3683g \
+    drivers/misc/mediatek/flashlight/aw36515 \
+    drivers/misc/mediatek/flashlight/flashlight.h \
+    drivers/misc/mediatek/flashlight/flashlight-core.h \
+    drivers/misc/mediatek/flashlight/flashlight-dt.h \
+    sound/soc/mediatek/ultrasound/elliptic \
+    | tar -C "$work" -xf -
+cp -- "$source_root/Kbuild.kj7" "$work/Kbuild"
 make -j"$jobs" -C "$kernel_src" O="$kernel_out" M="$work" \
     ARCH=arm64 LLVM=1 LLVM_IAS=1 \
     KJ7_MODULES="${selected[*]}" KBUILD_EXTRA_SYMBOLS="${extra_symbols[*]}" modules

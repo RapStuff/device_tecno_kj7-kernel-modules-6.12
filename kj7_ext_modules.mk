@@ -19,9 +19,20 @@ KJ7_EXT_MOD_NAMES := \
     flashlights-aw36515.ko \
     elliptic-ultrasound.ko
 KJ7_EXT_MOD_TARGETS := $(addprefix $(KJ7_EXT_MOD_OUT)/,$(KJ7_EXT_MOD_NAMES))
-KJ7_EXT_MOD_SRCS := $(shell find $(KJ7_MODULES_ROOT) -type f \
-    \( -name '*.c' -o -name '*.h' -o -name '*.sh' -o -name '*.mk' \
-    -o -name Kbuild -o -name Makefile \) -not -path '*/.git/*')
+KJ7_EXT_MOD_SRCS := $(shell find \
+    $(addprefix $(KJ7_MODULES_ROOT)/,\
+        drivers/gpu/drm/panel/kj7 \
+        drivers/nfc/st21nfc \
+        drivers/input/touchscreen/gt9916_common \
+        drivers/input/touchscreen/focaltech_ft3683g \
+        drivers/misc/mediatek/flashlight/aw36515 \
+        sound/soc/mediatek/ultrasound/elliptic) \
+    -type f \( -name '*.c' -o -name '*.h' -o -name Kbuild -o -name Makefile \)) \
+    $(addprefix $(KJ7_MODULES_ROOT)/,\
+        Kbuild.kj7 \
+        kj7_ext_modules.mk \
+        scripts/build_kj7_modules.sh \
+        include/linux/tran_ts.h)
 KJ7_EXT_MOD_KERNEL_INPUTS := $(addprefix $(KJ7_MODULES_KERNEL_OUT)/,\
     .config Module.symvers include/config/auto.conf \
     include/config/kernel.release include/generated/autoconf.h)
