@@ -530,6 +530,8 @@ static int panel_doze_enable(struct drm_panel *panel, void *dsi,
 		g_aod_bl_applied = true;
 	}
 	g_aod_enable = true;
+	ctx->hbm_en = false;
+	ctx->hbm_wait = false;
 	pr_info("[LCM] %s end\n", __func__);
 	return 0;
 }

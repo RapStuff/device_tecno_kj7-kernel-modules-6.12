@@ -4551,12 +4551,27 @@ static void mtk_output_en_doze_switch(struct mtk_dsi *dsi)
 {
 	bool doze_enabled = mtk_dsi_doze_state(dsi);
 	struct mtk_panel_funcs *panel_funcs;
+	bool entering_doze = doze_enabled && !dsi->doze_enabled;
 
 	if (!dsi->output_en)
 		return;
 
 	DDPINFO("%s doze_enabled state change %d->%d\n", __func__,
 		dsi->doze_enabled, doze_enabled);
+
+	if (entering_doze) {
+		int blank_data = MTK_DISP_BLANK_POWERDOWN;
+
+		if (dsi->ddp_comp.id == DDP_COMPONENT_DSI0)
+			mtk_disp_notifier_call_chain(MTK_DISP_EARLY_EVENT_BLANK,
+						     &blank_data);
+		else if (dsi->ddp_comp.id == DDP_COMPONENT_DSI1)
+			mtk_disp_sub_notifier_call_chain(MTK_DISP_EARLY_EVENT_BLANK,
+							 &blank_data);
+		else if (dsi->ddp_comp.id == DDP_COMPONENT_DSI2)
+			mtk_disp_3rd_notifier_call_chain(MTK_DISP_EARLY_EVENT_BLANK,
+							 &blank_data);
+	}
 
 	if (dsi->ext && dsi->ext->funcs) {
 		panel_funcs = dsi->ext->funcs;
@@ -4645,6 +4660,20 @@ static void mtk_output_en_doze_switch(struct mtk_dsi *dsi)
 			dsi, mipi_dsi_dcs_write_gce2, NULL);
 
 	dsi->doze_enabled = doze_enabled;
+
+	if (entering_doze) {
+		int blank_data = MTK_DISP_BLANK_POWERDOWN;
+
+		if (dsi->ddp_comp.id == DDP_COMPONENT_DSI0)
+			mtk_disp_notifier_call_chain(MTK_DISP_EVENT_BLANK,
+						     &blank_data);
+		else if (dsi->ddp_comp.id == DDP_COMPONENT_DSI1)
+			mtk_disp_sub_notifier_call_chain(MTK_DISP_EVENT_BLANK,
+							 &blank_data);
+		else if (dsi->ddp_comp.id == DDP_COMPONENT_DSI2)
+			mtk_disp_3rd_notifier_call_chain(MTK_DISP_EVENT_BLANK,
+							 &blank_data);
+	}
 }
 
 static int mtk_preconfig_dsi_enable(struct mtk_dsi *dsi)
