@@ -26,6 +26,7 @@ static unsigned int g_lcm_fresh_mode = MODE_120_FPS;
 static bool g_dim_enable;
 static bool g_need_dim_enable;
 static bool g_aod_enable;
+static bool g_aod_bl_applied;
 static unsigned long lcm_unprepare_time;
 
 static const struct LCM_setting_table lcm_initialization_setting[] = {
@@ -148,6 +149,13 @@ static int lcm_setbacklight_cmdq(void *dsi, dcs_write_gce cb, void *handle,
 		return -1;
 
 	if (mapped_level > 0 && g_aod_enable) {
+		if (!g_aod_bl_applied) {
+			kj7_push_table_cb(dsi, cb, handle, aod_mode_enter_setting,
+					  ARRAY_SIZE(aod_mode_enter_setting));
+			g_aod_bl_applied = true;
+			pr_info("[LCM] %s applied deferred AOD backlight\n", __func__);
+			return 0;
+		}
 		pr_info("[LCM] for aod jump %s\n", __func__);
 		return 0;
 	}
@@ -208,6 +216,14 @@ static int lcm_set_lcm_backlight_cmdq(struct drm_panel *panel, void *handle,
 	bl_tb0[2] = mapped_level & 0xff;
 
 	if (mapped_level > 0 && g_aod_enable) {
+		if (!g_aod_bl_applied) {
+			static const u8 aod_bl_cmd[3] = { 0x51, 0x01, 0x65 };
+
+			kj7_msg_add(&msg, aod_bl_cmd, sizeof(aod_bl_cmd));
+			g_aod_bl_applied = true;
+			pr_info("[LCM] %s applied deferred AOD backlight\n", __func__);
+			return set_lcm_wrapper((struct cmdq_pkt *)handle, &msg, 0);
+		}
 		pr_info("[LCM] for aod jump %s\n", __func__);
 		return 0;
 	}
@@ -498,9 +514,21 @@ static int mtk_panel_ext_param_get(struct drm_panel *panel,
 static int panel_doze_enable(struct drm_panel *panel, void *dsi,
 			     dcs_write_gce cb, void *handle)
 {
-	pr_info("[LCM] %s begin\n", __func__);
-	kj7_push_table_cb(dsi, cb, handle, aod_mode_enter_setting,
-			  ARRAY_SIZE(aod_mode_enter_setting));
+	struct kj7_panel_lcm *ctx = panel_to_kj7_lcm(panel);
+
+	pr_info("[LCM] %s begin (enabled=%d)\n", __func__, ctx->enabled);
+	if (!ctx->enabled) {
+		/* OFF -> DOZE: DSI video stream not started yet; send in LP/CMD mode */
+		ctx->error = 0;
+		kj7_push_table(ctx, aod_mode_enter_setting,
+			       ARRAY_SIZE(aod_mode_enter_setting));
+		g_aod_bl_applied = (ctx->error == 0);
+		ctx->error = 0;
+	} else {
+		kj7_push_table_cb(dsi, cb, handle, aod_mode_enter_setting,
+				  ARRAY_SIZE(aod_mode_enter_setting));
+		g_aod_bl_applied = true;
+	}
 	g_aod_enable = true;
 	pr_info("[LCM] %s end\n", __func__);
 	return 0;
@@ -509,13 +537,23 @@ static int panel_doze_enable(struct drm_panel *panel, void *dsi,
 static int panel_doze_disable(struct drm_panel *panel, void *dsi,
 			      dcs_write_gce cb, void *handle)
 {
-	pr_info("[LCM] %s begin\n", __func__);
+	struct kj7_panel_lcm *ctx = panel_to_kj7_lcm(panel);
+
+	pr_info("[LCM] %s begin (enabled=%d)\n", __func__, ctx->enabled);
 	aod_mode_exit_setting[0].para_list[0] = bl_tb0[1];
 	aod_mode_exit_setting[0].para_list[1] = bl_tb0[2];
-	kj7_push_table_cb(dsi, cb, handle, aod_mode_exit_setting,
-			  ARRAY_SIZE(aod_mode_exit_setting));
+	if (!ctx->enabled) {
+		ctx->error = 0;
+		kj7_push_table(ctx, aod_mode_exit_setting,
+			       ARRAY_SIZE(aod_mode_exit_setting));
+		ctx->error = 0;
+	} else {
+		kj7_push_table_cb(dsi, cb, handle, aod_mode_exit_setting,
+				  ARRAY_SIZE(aod_mode_exit_setting));
+	}
 	g_need_dim_enable = true;
 	g_aod_enable = false;
+	g_aod_bl_applied = false;
 	pr_info("[LCM] %s end\n", __func__);
 	return 0;
 }
@@ -742,6 +780,7 @@ static int lcm_prepare(struct drm_panel *panel)
 	ctx->error = 0;
 	g_dim_enable = false;
 	g_need_dim_enable = false;
+	g_aod_bl_applied = false;
 	pr_info("[LCM] %s end\n", "lcm_panel_init");
 
 	if (ctx->error < 0 && ctx->hbm_en) {
@@ -798,14 +837,15 @@ static int lcm_unprepare(struct drm_panel *panel)
 		return 0;
 
 	pr_info("[LCM] %s ctx->prepared=%d, begin\n", __func__, ctx->prepared);
-	if (!g_aod_enable)
-		kj7_push_table(ctx, lcm_suspend_setting,
-			       ARRAY_SIZE(lcm_suspend_setting));
+	kj7_push_table(ctx, lcm_suspend_setting,
+		       ARRAY_SIZE(lcm_suspend_setting));
 	ctx->error = 0;
 	ctx->prepared = false;
 	ctx->hbm_en = false;
 	ctx->hbm_wait = false;
 	g_need_dim_enable = false;
+	g_aod_enable = false;
+	g_aod_bl_applied = false;
 	pr_info("[LCM] %s end\n", __func__);
 	return 0;
 }
