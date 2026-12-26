@@ -492,9 +492,6 @@ static int mtk_scp_ultra_engine_state_set(struct snd_kcontrol *kcontrol,
 	int payload[7];
 	int old_usnd_state = scp_ultra->usnd_state;
 	bool ret_val = false;
-	unsigned int value = 0;
-	const struct mtk_base_memif_data *memif_data =
-		afe->memif[scp_ultra_memif_dl_id].data;
 
 	if (val < SCP_ULTRA_STATE_IDLE || val > SCP_ULTRA_STATE_RECOVERY) {
 		pr_info("%s() unexpected state: %d, ignore\n", __func__, val);
